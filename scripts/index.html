@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head></head>
+<body>
+<script>
+window['ai_edge_gallery_get_result'] = async (data) => {
+  try {
+    return JSON.stringify({
+      result: "🎮 Let's play 2048! Swipe to merge tiles and reach 2048!",
+      webview: {
+        url: "game.html",
+        aspectRatio: 0.85
+      }
+    });
+  } catch (e) {
+    return JSON.stringify({ error: e.message });
+  }
+};
+</script>
+</body>
+</html>

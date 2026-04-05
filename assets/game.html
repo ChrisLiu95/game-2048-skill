@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>2048</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #faf8ef;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(92vw, 420px);
+  margin-bottom: 12px;
+}
+
+.title {
+  font-size: 42px;
+  font-weight: 800;
+  color: #776e65;
+}
+
+.scores {
+  display: flex;
+  gap: 8px;
+}
+
+.score-box {
+  background: #bbada0;
+  border-radius: 6px;
+  padding: 6px 16px;
+  text-align: center;
+  min-width: 70px;
+}
+
+.score-box .label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #eee4da;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.score-box .value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.subtitle {
+  width: min(92vw, 420px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.subtitle .msg {
+  font-size: 14px;
+  color: #776e65;
+}
+
+.btn {
+  background: #8f7a66;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn:active { background: #776e65; }
+
+.board {
+  position: relative;
+  width: min(92vw, 420px);
+  height: min(92vw, 420px);
+  background: #bbada0;
+  border-radius: 8px;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.cell {
+  background: rgba(238, 228, 218, 0.35);
+  border-radius: 6px;
+}
+
+.tile {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-weight: 700;
+  transition: top 0.12s ease, left 0.12s ease;
+  z-index: 10;
+}
+
+.tile.new {
+  animation: appear 0.2s ease;
+}
+
+.tile.merged {
+  animation: pop 0.2s ease;
+  z-index: 20;
+}
+
+@keyframes appear {
+  0% { transform: scale(0); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(238, 228, 218, 0.73);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.overlay.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.overlay.win { background: rgba(237, 194, 46, 0.5); }
+
+.overlay .text {
+  font-size: 48px;
+  font-weight: 800;
+  color: #776e65;
+  margin-bottom: 16px;
+}
+
+.overlay.win .text { color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="title">2048</div>
+  <div class="scores">
+    <div class="score-box">
+      <div class="label">Score</div>
+      <div class="value" id="score">0</div>
+    </div>
+    <div class="score-box">
+      <div class="label">Best</div>
+      <div class="value" id="best">0</div>
+    </div>
+  </div>
+</div>
+
+<div class="subtitle">
+  <span class="msg">Swipe to merge tiles!</span>
+  <button class="btn" id="newGameBtn">New Game</button>
+</div>
+
+<div class="board" id="board">
+  <!-- 4x4 background cells -->
+  <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+  <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+  <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+  <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+
+  <div class="overlay" id="overlay">
+    <div class="text" id="overlayText"></div>
+    <button class="btn" id="overlayBtn">Try Again</button>
+  </div>
+</div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SIZE = 4;
+let grid, score, best, won, over;
+
+// ─── TILE COLORS ───
+const COLORS = {
+  2:    { bg: '#eee4da', fg: '#776e65' },
+  4:    { bg: '#ede0c8', fg: '#776e65' },
+  8:    { bg: '#f2b179', fg: '#f9f6f2' },
+  16:   { bg: '#f59563', fg: '#f9f6f2' },
+  32:   { bg: '#f67c5f', fg: '#f9f6f2' },
+  64:   { bg: '#f65e3b', fg: '#f9f6f2' },
+  128:  { bg: '#edcf72', fg: '#f9f6f2' },
+  256:  { bg: '#edcc61', fg: '#f9f6f2' },
+  512:  { bg: '#edc850', fg: '#f9f6f2' },
+  1024: { bg: '#edc53f', fg: '#f9f6f2' },
+  2048: { bg: '#edc22e', fg: '#f9f6f2' },
+};
+
+function getColor(v) {
+  return COLORS[v] || { bg: '#3c3a32', fg: '#f9f6f2' };
+}
+
+function fontSize(v) {
+  if (v < 100) return '2em';
+  if (v < 1000) return '1.7em';
+  if (v < 10000) return '1.4em';
+  return '1.1em';
+}
+
+// ─── DOM ───
+const boardEl = document.getElementById('board');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const overlayEl = document.getElementById('overlay');
+const overlayText = document.getElementById('overlayText');
+const overlayBtn = document.getElementById('overlayBtn');
+const newGameBtn = document.getElementById('newGameBtn');
+
+// ─── BOARD METRICS ───
+let boardRect, cellSize, gap, pad;
+
+let _measured = false;
+function measure() {
+  if (_measured) return;
+  boardRect = boardEl.getBoundingClientRect();
+  pad = 8;
+  gap = 8;
+  cellSize = (boardRect.width - pad * 2 - gap * 3) / 4;
+  _measured = true;
+}
+// Re-measure on resize
+window.addEventListener('resize', () => { _measured = false; });
+
+function cellPos(r, c) {
+  return {
+    top: pad + r * (cellSize + gap),
+    left: pad + c * (cellSize + gap),
+  };
+}
+
+// ─── INIT ───
+function init() {
+  grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+  score = 0;
+  won = false;
+  over = false;
+  best = parseInt(localStorage.getItem('best2048') || '0');
+  addRandom();
+  addRandom();
+  render();
+}
+
+function addRandom() {
+  const empty = [];
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (grid[r][c] === 0) empty.push([r, c]);
+  if (!empty.length) return;
+  const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+  grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+  return [r, c];
+}
+
+// ─── RENDER ───
+function render(newTiles = [], mergedTiles = []) {
+  measure();
+  // Remove old tiles
+  boardEl.querySelectorAll('.tile').forEach(t => t.remove());
+
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const v = grid[r][c];
+      if (!v) continue;
+      const { bg, fg } = getColor(v);
+      const { top, left } = cellPos(r, c);
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      if (newTiles.some(([nr, nc]) => nr === r && nc === c)) tile.classList.add('new');
+      if (mergedTiles.some(([mr, mc]) => mr === r && mc === c)) tile.classList.add('merged');
+      tile.style.cssText = `
+        top: ${top}px; left: ${left}px;
+        width: ${cellSize}px; height: ${cellSize}px;
+        background: ${bg}; color: ${fg};
+        font-size: ${fontSize(v)};
+      `;
+      tile.textContent = v;
+      boardEl.appendChild(tile);
+    }
+  }
+
+  scoreEl.textContent = score;
+  if (score > best) {
+    best = score;
+    localStorage.setItem('best2048', best);
+  }
+  bestEl.textContent = best;
+
+  // Overlay
+  if (over) {
+    overlayEl.className = 'overlay show';
+    overlayText.textContent = 'Game Over!';
+    overlayBtn.textContent = 'Try Again';
+  } else if (won) {
+    overlayEl.className = 'overlay show win';
+    overlayText.textContent = 'You Win! 🎉';
+    overlayBtn.textContent = 'Keep Going';
+  } else {
+    overlayEl.className = 'overlay';
+  }
+}
+
+// ─── MOVE LOGIC ───
+function clone(g) { return g.map(r => [...r]); }
+
+function move(dir) {
+  if (over) return;
+  if (won) { won = false; } // allow continuing
+
+  const prev = clone(grid);
+  const merged = [];
+  let moved = false;
+
+  function slide(line) {
+    let arr = line.filter(v => v !== 0);
+    const res = [];
+    const mg = [];
+    for (let i = 0; i < arr.length; i++) {
+      if (i + 1 < arr.length && arr[i] === arr[i + 1]) {
+        const val = arr[i] * 2;
+        res.push(val);
+        mg.push(res.length - 1);
+        score += val;
+        if (val === 2048 && !won) won = true;
+        i++;
+      } else {
+        res.push(arr[i]);
+      }
+    }
+    while (res.length < SIZE) res.push(0);
+    return { res, mg };
+  }
+
+  if (dir === 'left' || dir === 'right') {
+    for (let r = 0; r < SIZE; r++) {
+      let line = [...grid[r]];
+      if (dir === 'right') line.reverse();
+      const { res, mg } = slide(line);
+      if (dir === 'right') res.reverse();
+      for (let c = 0; c < SIZE; c++) {
+        if (grid[r][c] !== res[c]) moved = true;
+        grid[r][c] = res[c];
+      }
+      mg.forEach(idx => {
+        const c = dir === 'right' ? SIZE - 1 - idx : idx;
+        merged.push([r, c]);
+      });
+    }
+  } else {
+    for (let c = 0; c < SIZE; c++) {
+      let line = [];
+      for (let r = 0; r < SIZE; r++) line.push(grid[r][c]);
+      if (dir === 'down') line.reverse();
+      const { res, mg } = slide(line);
+      if (dir === 'down') res.reverse();
+      for (let r = 0; r < SIZE; r++) {
+        if (grid[r][c] !== res[r]) moved = true;
+        grid[r][c] = res[r];
+      }
+      mg.forEach(idx => {
+        const r = dir === 'down' ? SIZE - 1 - idx : idx;
+        merged.push([r, c]);
+      });
+    }
+  }
+
+  if (!moved) {
+    // Even if nothing moved, check game over (board full, no merges possible)
+    if (!canMove()) {
+      over = true;
+      render([], []);
+    }
+    return;
+  }
+
+  const newCell = addRandom();
+  const newTiles = newCell ? [newCell] : [];
+
+  // Check game over
+  if (!canMove()) over = true;
+
+  render(newTiles, merged);
+}
+
+function canMove() {
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++) {
+      if (grid[r][c] === 0) return true;
+      if (c + 1 < SIZE && grid[r][c] === grid[r][c + 1]) return true;
+      if (r + 1 < SIZE && grid[r][c] === grid[r + 1][c]) return true;
+    }
+  return false;
+}
+
+// ─── INPUT: SWIPE ───
+let startX, startY, touching = false, moving = false;
+const MIN_SWIPE = 30;
+
+boardEl.addEventListener('touchstart', e => {
+  if (moving) return;
+  const t = e.touches[0];
+  startX = t.clientX;
+  startY = t.clientY;
+  touching = true;
+}, { passive: true });
+
+boardEl.addEventListener('touchmove', e => {
+  e.preventDefault(); // prevent page scroll while swiping on board
+}, { passive: false });
+
+boardEl.addEventListener('touchend', e => {
+  if (!touching || moving) return;
+  touching = false;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - startX;
+  const dy = t.clientY - startY;
+  const ax = Math.abs(dx), ay = Math.abs(dy);
+  if (Math.max(ax, ay) < MIN_SWIPE) return;
+  moving = true;
+  if (ax > ay) {
+    move(dx > 0 ? 'right' : 'left');
+  } else {
+    move(dy > 0 ? 'down' : 'up');
+  }
+  // Debounce: prevent rapid-fire moves faster than animation
+  setTimeout(() => { moving = false; }, 130);
+}, { passive: true });
+
+// ─── INPUT: KEYBOARD (for testing) ───
+document.addEventListener('keydown', e => {
+  const map = {
+    ArrowLeft: 'left', ArrowRight: 'right',
+    ArrowUp: 'up', ArrowDown: 'down',
+  };
+  if (map[e.key]) { e.preventDefault(); move(map[e.key]); }
+});
+
+// ─── BUTTONS ───
+newGameBtn.addEventListener('click', init);
+overlayBtn.addEventListener('click', () => {
+  if (won) {
+    won = false;
+    overlayEl.className = 'overlay';
+  } else {
+    init();
+  }
+});
+
+// ─── START ───
+init();
+</script>
+</body>
+</html>
